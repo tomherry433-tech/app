@@ -123,6 +123,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
     var isEmailLoading by remember { mutableStateOf(false) }
     var isGoogleLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var suggestCreateAccount by remember { mutableStateOf(false) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
 
     val anyLoading = isEmailLoading || isGoogleLoading
@@ -130,6 +131,7 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
     fun submitEmailAuth() {
         focusManager.clearFocus()
         errorMessage = null
+        suggestCreateAccount = false
         infoMessage = null
         if (isSignUpMode) {
             if (password != confirmPassword) {
@@ -159,9 +161,10 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                     isEmailLoading = false
                     onAuthSuccess()
                 },
-                onAuthError = { msg ->
+                onAuthError = { msg, suggestSignUp ->
                     isEmailLoading = false
                     errorMessage = msg
+                    suggestCreateAccount = suggestSignUp
                 },
                 scope = scope
             )
@@ -319,6 +322,66 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                         modifier = Modifier.padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        Surface(
+                            color = SoftLavender,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, LavenderBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        isSignUpMode = false
+                                        confirmPassword = ""
+                                        errorMessage = null
+                                        suggestCreateAccount = false
+                                        infoMessage = null
+                                    },
+                                    enabled = !anyLoading,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (!isSignUpMode) DeepPurple else Color.Transparent,
+                                        contentColor = if (!isSignUpMode) PureWhite else TextSecondary
+                                    ),
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("tab_sign_in")
+                                ) {
+                                    Text("Sign In", fontWeight = FontWeight.SemiBold)
+                                }
+                                Button(
+                                    onClick = {
+                                        isSignUpMode = true
+                                        errorMessage = null
+                                        suggestCreateAccount = false
+                                        infoMessage = null
+                                    },
+                                    enabled = !anyLoading,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (isSignUpMode) DeepPurple else Color.Transparent,
+                                        contentColor = if (isSignUpMode) PureWhite else TextSecondary
+                                    ),
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("tab_sign_up")
+                                ) {
+                                    Text("Create Account", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
                         OutlinedTextField(
                             value = email,
                             onValueChange = {
@@ -556,12 +619,31 @@ fun AuthScreen(onAuthSuccess: () -> Unit) {
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = errorMessage.orEmpty(),
-                                    color = RoseError,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(12.dp)
-                                )
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = errorMessage.orEmpty(),
+                                        color = RoseError,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    if (suggestCreateAccount && !isSignUpMode) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TextButton(
+                                            onClick = {
+                                                isSignUpMode = true
+                                                confirmPassword = ""
+                                                errorMessage = null
+                                                suggestCreateAccount = false
+                                            },
+                                            modifier = Modifier.testTag("switch_to_create_account_button")
+                                        ) {
+                                            Text(
+                                                text = "Create Account with this email →",
+                                                color = DeepPurple,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 

@@ -169,18 +169,27 @@ private fun validateEmailAddress(rawEmail: String): String? {
     return trimmed
 }
 
-private fun mapEmailAuthError(error: Exception): String {
+private fun mapEmailAuthError(error: Exception, isSignUp: Boolean): String {
     return when (error) {
+        is com.google.firebase.FirebaseNetworkException ->
+            "Network error. Please check your internet connection and try again."
         is FirebaseAuthWeakPasswordException ->
             "Please choose a stronger password (at least 6 characters)."
         is FirebaseAuthUserCollisionException ->
-            "An account with this email already exists. Try signing in instead."
+            "An account with this email already exists. Switch to Sign In or use Google Sign-In."
         is FirebaseAuthInvalidUserException,
-        is FirebaseAuthInvalidCredentialsException ->
-            "Invalid email or password. Please check your credentials and try again."
+        is FirebaseAuthInvalidCredentialsException -> {
+            if (isSignUp) {
+                "Please enter a valid email address and a password with at least 6 characters."
+            } else {
+                "Incorrect email or password, or this email isn't registered yet. New here? Tap Create Account, or use Sign in with Google."
+            }
+        }
         is FirebaseAuthException -> when (error.errorCode) {
             "ERROR_OPERATION_NOT_ALLOWED", "CONFIGURATION_NOT_FOUND" ->
                 "Email/Password sign-in is not enabled yet in Firebase Console. Enable it under Authentication -> Sign-in method."
+            "ERROR_INVALID_EMAIL" ->
+                "Please enter a valid email address."
             "ERROR_TOO_MANY_REQUESTS" ->
                 "Too many attempts. Please wait a moment before trying again."
             else -> error.localizedMessage ?: "Authentication failed. Please try again."
@@ -193,16 +202,16 @@ fun signInWithEmail(
     email: String,
     password: String,
     onAuthSuccess: () -> Unit,
-    onAuthError: (String) -> Unit,
+    onAuthError: (message: String, suggestSignUp: Boolean) -> Unit,
     scope: CoroutineScope
 ) {
     val validEmail = validateEmailAddress(email)
     if (validEmail == null) {
-        onAuthError("Please enter a valid email address.")
+        onAuthError("Please enter a valid email address.", false)
         return
     }
     if (password.isBlank()) {
-        onAuthError("Please enter your password.")
+        onAuthError("Please enter your password.", false)
         return
     }
     scope.launch {
@@ -213,7 +222,9 @@ fun signInWithEmail(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Email sign-in failed: ${e.javaClass.simpleName}")
-            onAuthError(mapEmailAuthError(e))
+            val suggestSignUp = e is FirebaseAuthInvalidCredentialsException ||
+                e is FirebaseAuthInvalidUserException
+            onAuthError(mapEmailAuthError(e, isSignUp = false), suggestSignUp)
         }
     }
 }
@@ -242,7 +253,7 @@ fun signUpWithEmail(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Email sign-up failed: ${e.javaClass.simpleName}")
-            onAuthError(mapEmailAuthError(e))
+            onAuthError(mapEmailAuthError(e, isSignUp = true))
         }
     }
 }
@@ -266,7 +277,7 @@ fun sendPasswordReset(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Password reset failed: ${e.javaClass.simpleName}")
-            onError(mapEmailAuthError(e))
+            onError(mapEmailAuthError(e, isSignUp = false))
         }
     }
 }
