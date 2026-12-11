@@ -1,0 +1,6 @@
+{
+  "name": "Doctors Study App",
+  "description": "AI-powered medical entrance exam preparation companion for MDCAT, NEET, and medical exams with chapter photo analysis, MCQ & Q&A generation, PDF exports, smart study schedules, real Android alarms, focus mode, spaced repetition, and progress analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

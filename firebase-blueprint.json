@@ -1,0 +1,181 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Medical entrance exam student profile, preferences, and streak tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching path userId" },
+        "fullName": { "type": "string", "description": "Student display name" },
+        "email": { "type": "string", "description": "Student email address" },
+        "examType": { "type": "string", "enum": ["MDCAT", "NEET", "OTHER"] },
+        "subjects": { "type": "array", "description": "Selected medical entrance subjects" },
+        "targetExamDate": { "type": "string", "description": "Target examination date string" },
+        "dailyStudyHours": { "type": "number", "description": "Daily target study hours" },
+        "preferredSlot": { "type": "string", "enum": ["MORNING", "AFTERNOON", "EVENING", "NIGHT", "FLEXIBLE"] },
+        "dailyMcqGoal": { "type": "integer", "description": "Daily MCQ target count" },
+        "onboardingDone": { "type": "boolean", "description": "Whether onboarding setup is completed" },
+        "streakDays": { "type": "integer", "description": "Consecutive study days streak" },
+        "lastStudyDate": { "type": "string", "description": "Last active study date YYYY-MM-DD" },
+        "notificationsEnabled": { "type": "boolean", "description": "Study alarm and reminder notifications toggle" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "fullName", "examType", "subjects", "targetExamDate", "dailyStudyHours", "preferredSlot", "dailyMcqGoal", "onboardingDone", "streakDays", "notificationsEnabled", "createdAt", "updatedAt"]
+    },
+    "StudyChapter": {
+      "title": "StudyChapter",
+      "description": "Uploaded textbook chapter analysis, extracted notes, generated MCQs, Q&As, and spaced repetition metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subject": { "type": "string" },
+        "title": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["PHOTO", "PDF", "NOTES"] },
+        "pageCount": { "type": "integer" },
+        "extractedText": { "type": "string" },
+        "clarityWarning": { "type": "string" },
+        "importantPoints": { "type": "array" },
+        "chapterSummary": { "type": "string" },
+        "revisionNotes": { "type": "string" },
+        "mcqs": { "type": "array" },
+        "qaItems": { "type": "array" },
+        "completed": { "type": "boolean" },
+        "revisionStage": { "type": "integer" },
+        "nextRevisionDate": { "type": "string" },
+        "lastRevisedDate": { "type": "string" },
+        "pdfFilePath": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "title", "sourceType", "pageCount", "extractedText", "importantPoints", "chapterSummary", "revisionNotes", "mcqs", "qaItems", "completed", "revisionStage", "nextRevisionDate", "createdAt", "updatedAt"]
+    },
+    "StudySchedule": {
+      "title": "StudySchedule",
+      "description": "Scheduled study session and Android AlarmManager configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subject": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "dayOfWeek": { "type": "integer" },
+        "scheduledDate": { "type": "string" },
+        "hour": { "type": "integer" },
+        "minute": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "breakMinutes": { "type": "integer" },
+        "repeatMode": { "type": "string", "enum": ["ONCE", "DAILY", "WEEKDAYS", "WEEKLY"] },
+        "alarmEnabled": { "type": "boolean" },
+        "alarmRequestCode": { "type": "integer" },
+        "status": { "type": "string", "enum": ["UPCOMING", "COMPLETED", "MISSED", "SKIPPED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "chapterTitle", "dayOfWeek", "hour", "minute", "durationMinutes", "breakMinutes", "repeatMode", "alarmEnabled", "alarmRequestCode", "status", "createdAt", "updatedAt"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Completed focus study timer session for progress analytics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subject": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "topicCompleted": { "type": "boolean" },
+        "dateKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "chapterTitle", "durationMinutes", "topicCompleted", "dateKey", "createdAt"]
+    },
+    "MistakeItem": {
+      "title": "MistakeItem",
+      "description": "Incorrectly answered MCQ saved in the student's Mistake Notebook for revision.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subject": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "topic": { "type": "string" },
+        "question": { "type": "string" },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "integer" },
+        "selectedIndex": { "type": "integer" },
+        "explanation": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["EASY", "MEDIUM", "DIFFICULT"] },
+        "mastered": { "type": "boolean" },
+        "reviewCount": { "type": "integer" },
+        "nextRevisionDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "chapterTitle", "topic", "question", "options", "correctIndex", "selectedIndex", "explanation", "difficulty", "mastered", "reviewCount", "nextRevisionDate", "createdAt", "updatedAt"]
+    },
+    "MockTestRecord": {
+      "title": "MockTestRecord",
+      "description": "Completed MCQ practice or timed mock test result and weak topics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "mode": { "type": "string", "enum": ["CHAPTER", "SUBJECT", "RANDOM", "TIMED_MOCK"] },
+        "totalQuestions": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "wrongCount": { "type": "integer" },
+        "durationSeconds": { "type": "integer" },
+        "weakTopics": { "type": "array" },
+        "dateKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "mode", "totalQuestions", "correctCount", "wrongCount", "durationSeconds", "weakTopics", "dateKey", "createdAt"]
+    },
+    "PdfExportRecord": {
+      "title": "PdfExportRecord",
+      "description": "Exported study package PDF entry saved in My Library.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "chapterTitle": { "type": "string" },
+        "packageMode": { "type": "string", "enum": ["MCQS_ONLY", "QA_ONLY", "MCQS_AND_QA", "COMPLETE"] },
+        "fileName": { "type": "string" },
+        "localFilePath": { "type": "string" },
+        "pageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "chapterTitle", "packageMode", "fileName", "localFilePath", "pageCount", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Student profile and exam preparation preferences"
+    },
+    "/users/{userId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/StudyChapter" },
+      "description": "Analyzed textbook chapters and generated study packages"
+    },
+    "/users/{userId}/schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/StudySchedule" },
+      "description": "Scheduled study sessions and alarm settings"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Completed focus study timer sessions"
+    },
+    "/users/{userId}/mistakes/{mistakeId}": {
+      "schema": { "$ref": "#/entities/MistakeItem" },
+      "description": "Incorrect MCQ questions saved in the Mistake Notebook"
+    },
+    "/users/{userId}/mock_tests/{testId}": {
+      "schema": { "$ref": "#/entities/MockTestRecord" },
+      "description": "Completed MCQ practice and timed mock test history"
+    },
+    "/users/{userId}/pdf_exports/{exportId}": {
+      "schema": { "$ref": "#/entities/PdfExportRecord" },
+      "description": "Exported professional study PDFs in My Library"
+    }
+  }
+}

@@ -1,0 +1,285 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             data.examType in ['MDCAT', 'NEET', 'OTHER'] &&
+             data.subjects is list && data.subjects.size() <= 15 &&
+             (data.subjects.size() == 0 || data.subjects[0] is string) &&
+             data.targetExamDate is string && data.targetExamDate.size() <= 40 &&
+             data.dailyStudyHours is number && data.dailyStudyHours >= 0.5 && data.dailyStudyHours <= 18 &&
+             data.preferredSlot in ['MORNING', 'AFTERNOON', 'EVENING', 'NIGHT', 'FLEXIBLE'] &&
+             data.dailyMcqGoal is int && data.dailyMcqGoal >= 1 && data.dailyMcqGoal <= 500 &&
+             data.onboardingDone is bool &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000 &&
+             (!('lastStudyDate' in data) || (data.lastStudyDate is string && data.lastStudyDate.size() <= 20)) &&
+             data.notificationsEnabled is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudyChapter(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.sourceType in ['PHOTO', 'PDF', 'NOTES'] &&
+             data.pageCount is int && data.pageCount >= 0 && data.pageCount <= 100 &&
+             data.extractedText is string && data.extractedText.size() <= 30000 &&
+             (!('clarityWarning' in data) || (data.clarityWarning is string && data.clarityWarning.size() <= 500)) &&
+             data.importantPoints is list && data.importantPoints.size() <= 60 &&
+             (data.importantPoints.size() == 0 || data.importantPoints[0] is string) &&
+             data.chapterSummary is string && data.chapterSummary.size() <= 6000 &&
+             data.revisionNotes is string && data.revisionNotes.size() <= 6000 &&
+             data.mcqs is list && data.mcqs.size() <= 50 &&
+             (data.mcqs.size() == 0 || data.mcqs[0] is map) &&
+             data.qaItems is list && data.qaItems.size() <= 50 &&
+             (data.qaItems.size() == 0 || data.qaItems[0] is map) &&
+             data.completed is bool &&
+             data.revisionStage is int && data.revisionStage >= 0 && data.revisionStage <= 10 &&
+             data.nextRevisionDate is string && data.nextRevisionDate.size() <= 20 &&
+             (!('lastRevisedDate' in data) || (data.lastRevisedDate is string && data.lastRevisedDate.size() <= 20)) &&
+             (!('pdfFilePath' in data) || (data.pdfFilePath is string && data.pdfFilePath.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStudySchedule(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 120 &&
+             data.dayOfWeek is int && data.dayOfWeek >= 0 && data.dayOfWeek <= 7 &&
+             (!('scheduledDate' in data) || (data.scheduledDate is string && data.scheduledDate.size() <= 20)) &&
+             data.hour is int && data.hour >= 0 && data.hour <= 23 &&
+             data.minute is int && data.minute >= 0 && data.minute <= 59 &&
+             data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 360 &&
+             data.breakMinutes is int && data.breakMinutes >= 0 && data.breakMinutes <= 60 &&
+             data.repeatMode in ['ONCE', 'DAILY', 'WEEKDAYS', 'WEEKLY'] &&
+             data.alarmEnabled is bool &&
+             data.alarmRequestCode is int && data.alarmRequestCode >= 1 && data.alarmRequestCode <= 2000000000 &&
+             data.status in ['UPCOMING', 'COMPLETED', 'MISSED', 'SKIPPED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFocusSession(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.chapterTitle is string && data.chapterTitle.size() <= 120 &&
+             data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 600 &&
+             data.topicCompleted is bool &&
+             data.dateKey is string && data.dateKey.size() >= 1 && data.dateKey.size() <= 20 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidMistakeItem(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 120 &&
+             data.topic is string && data.topic.size() <= 100 &&
+             data.question is string && data.question.size() >= 1 && data.question.size() <= 1000 &&
+             data.options is list && data.options.size() >= 2 && data.options.size() <= 6 &&
+             data.options[0] is string &&
+             data.correctIndex is int && data.correctIndex >= 0 && data.correctIndex <= 5 &&
+             data.selectedIndex is int && data.selectedIndex >= 0 && data.selectedIndex <= 5 &&
+             data.explanation is string && data.explanation.size() <= 2000 &&
+             data.difficulty in ['EASY', 'MEDIUM', 'DIFFICULT'] &&
+             data.mastered is bool &&
+             data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 500 &&
+             data.nextRevisionDate is string && data.nextRevisionDate.size() <= 20 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMockTestRecord(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.mode in ['CHAPTER', 'SUBJECT', 'RANDOM', 'TIMED_MOCK'] &&
+             data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 500 &&
+             data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 500 &&
+             data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 500 &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 36000 &&
+             data.weakTopics is list && data.weakTopics.size() <= 30 &&
+             (data.weakTopics.size() == 0 || data.weakTopics[0] is string) &&
+             data.dateKey is string && data.dateKey.size() >= 1 && data.dateKey.size() <= 20 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidPdfExportRecord(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 60 &&
+             data.chapterTitle is string && data.chapterTitle.size() >= 1 && data.chapterTitle.size() <= 120 &&
+             data.packageMode in ['MCQS_ONLY', 'QA_ONLY', 'MCQS_AND_QA', 'COMPLETE'] &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 150 &&
+             data.localFilePath is string && data.localFilePath.size() >= 1 && data.localFilePath.size() <= 400 &&
+             data.pageCount is int && data.pageCount >= 1 && data.pageCount <= 500 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'fullName', 'examType', 'subjects', 'targetExamDate', 'dailyStudyHours', 'preferredSlot', 'dailyMcqGoal', 'onboardingDone', 'streakDays', 'notificationsEnabled', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'fullName', 'email', 'examType', 'subjects', 'targetExamDate', 'dailyStudyHours', 'preferredSlot', 'dailyMcqGoal', 'onboardingDone', 'streakDays', 'lastStudyDate', 'notificationsEnabled', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'examType', 'subjects', 'targetExamDate', 'dailyStudyHours', 'preferredSlot', 'dailyMcqGoal', 'onboardingDone', 'streakDays', 'lastStudyDate', 'notificationsEnabled', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Analyzed Chapters & Study Packages
+      match /chapters/{chapterId} {
+        allow get: if isOwner(userId) && isValidId(chapterId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(chapterId) &&
+                         incoming().keys().hasAll(['userId', 'subject', 'title', 'sourceType', 'pageCount', 'extractedText', 'importantPoints', 'chapterSummary', 'revisionNotes', 'mcqs', 'qaItems', 'completed', 'revisionStage', 'nextRevisionDate', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'subject', 'title', 'sourceType', 'pageCount', 'extractedText', 'clarityWarning', 'importantPoints', 'chapterSummary', 'revisionNotes', 'mcqs', 'qaItems', 'completed', 'revisionStage', 'nextRevisionDate', 'lastRevisedDate', 'pdfFilePath', 'createdAt', 'updatedAt']) &&
+                         isValidStudyChapter(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(chapterId) &&
+                         isValidStudyChapter(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'title', 'extractedText', 'clarityWarning', 'importantPoints', 'chapterSummary', 'revisionNotes', 'mcqs', 'qaItems', 'completed', 'revisionStage', 'nextRevisionDate', 'lastRevisedDate', 'pdfFilePath', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(chapterId);
+      }
+
+      // Study Schedules & Alarms
+      match /schedules/{scheduleId} {
+        allow get: if isOwner(userId) && isValidId(scheduleId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(scheduleId) &&
+                         incoming().keys().hasAll(['userId', 'subject', 'chapterTitle', 'dayOfWeek', 'hour', 'minute', 'durationMinutes', 'breakMinutes', 'repeatMode', 'alarmEnabled', 'alarmRequestCode', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'subject', 'chapterTitle', 'dayOfWeek', 'scheduledDate', 'hour', 'minute', 'durationMinutes', 'breakMinutes', 'repeatMode', 'alarmEnabled', 'alarmRequestCode', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidStudySchedule(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(scheduleId) &&
+                         isValidStudySchedule(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'chapterTitle', 'dayOfWeek', 'scheduledDate', 'hour', 'minute', 'durationMinutes', 'breakMinutes', 'repeatMode', 'alarmEnabled', 'alarmRequestCode', 'status', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(scheduleId);
+      }
+
+      // Completed Focus Study Sessions (Immutable Log)
+      match /sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         incoming().keys().hasAll(['userId', 'subject', 'chapterTitle', 'durationMinutes', 'topicCompleted', 'dateKey', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'subject', 'chapterTitle', 'durationMinutes', 'topicCompleted', 'dateKey', 'createdAt']) &&
+                         isValidFocusSession(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      // Mistake Notebook
+      match /mistakes/{mistakeId} {
+        allow get: if isOwner(userId) && isValidId(mistakeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(mistakeId) &&
+                         incoming().keys().hasAll(['userId', 'subject', 'chapterTitle', 'topic', 'question', 'options', 'correctIndex', 'selectedIndex', 'explanation', 'difficulty', 'mastered', 'reviewCount', 'nextRevisionDate', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'subject', 'chapterTitle', 'topic', 'question', 'options', 'correctIndex', 'selectedIndex', 'explanation', 'difficulty', 'mastered', 'reviewCount', 'nextRevisionDate', 'createdAt', 'updatedAt']) &&
+                         isValidMistakeItem(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(mistakeId) &&
+                         isValidMistakeItem(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['mastered', 'reviewCount', 'nextRevisionDate', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(mistakeId);
+      }
+
+      // Mock Test History (Immutable Log)
+      match /mock_tests/{testId} {
+        allow get: if isOwner(userId) && isValidId(testId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(testId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'subject', 'mode', 'totalQuestions', 'correctCount', 'wrongCount', 'durationSeconds', 'weakTopics', 'dateKey', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'subject', 'mode', 'totalQuestions', 'correctCount', 'wrongCount', 'durationSeconds', 'weakTopics', 'dateKey', 'createdAt']) &&
+                         isValidMockTestRecord(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(testId);
+      }
+
+      // Exported Study PDFs Library
+      match /pdf_exports/{exportId} {
+        allow get: if isOwner(userId) && isValidId(exportId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(exportId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'subject', 'chapterTitle', 'packageMode', 'fileName', 'localFilePath', 'pageCount', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'subject', 'chapterTitle', 'packageMode', 'fileName', 'localFilePath', 'pageCount', 'createdAt']) &&
+                         isValidPdfExportRecord(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(exportId);
+      }
+    }
+  }
+}
