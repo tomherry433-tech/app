@@ -294,3 +294,36 @@ test("Schedules, FocusSessions, Mistakes, MockTests, and PdfExports CRUD & bound
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("mock_tests").get());
   await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("pdf_exports").get());
 });
+
+test("Schedule create and immediate full-field update succeed even with minor server clock skew", async () => {
+  const uid = "4RvAyrPzVoa9Uo8tV4IyXkWC0v42";
+  const schedId = "vORI8M3soVg5AZDdgKWu";
+  const userDb = testEnv.authenticatedContext(uid).firestore();
+  const slightSkew = new Date(Date.now() + 1500);
+
+  await assertSucceeds(
+    userDb.collection("users").doc(uid).collection("schedules").doc(schedId).set({
+      ...validSchedule(uid),
+      createdAt: slightSkew,
+      updatedAt: slightSkew,
+    })
+  );
+
+  await assertSucceeds(
+    userDb.collection("users").doc(uid).collection("schedules").doc(schedId).update({
+      subject: "Biology",
+      chapterTitle: "Chapter 5 - Cell Biology",
+      dayOfWeek: 0,
+      scheduledDate: "2026-12-11",
+      hour: 9,
+      minute: 30,
+      durationMinutes: 60,
+      breakMinutes: 5,
+      repeatMode: "DAILY",
+      alarmEnabled: false,
+      alarmRequestCode: 1001,
+      status: "UPCOMING",
+      updatedAt: new Date(Date.now() + 2000),
+    })
+  );
+});

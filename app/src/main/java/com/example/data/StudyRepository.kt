@@ -170,7 +170,10 @@ class StudyRepository(
             val ref = userDoc(uid)
             path = ref.path
             val safeName = fullName.trim().ifBlank { "Future Doctor" }.take(80)
-            val safeSubjects = subjects.take(15).ifEmpty { listOf("Biology", "Chemistry", "Physics") }
+            val safeExam = ExamType.fromRaw(examType).name
+            val safeSlot = PreferredSlot.fromRaw(preferredSlot).name
+            val safeSubjects = subjects.map { it.trim() }.filter { it.isNotBlank() }.take(15)
+                .ifEmpty { listOf("Biology", "Chemistry", "Physics") }
             val safeHours = dailyStudyHours.coerceIn(0.5, 18.0)
             val safeGoal = dailyMcqGoal.coerceIn(1L, 500L)
 
@@ -178,16 +181,16 @@ class StudyRepository(
                 val payload = mapOf(
                     "userId" to uid,
                     "fullName" to safeName,
-                    "email" to email.take(120),
-                    "examType" to examType,
+                    "email" to email.trim().take(120),
+                    "examType" to safeExam,
                     "subjects" to safeSubjects,
-                    "targetExamDate" to targetExamDate.take(40),
+                    "targetExamDate" to targetExamDate.trim().take(40),
                     "dailyStudyHours" to safeHours,
-                    "preferredSlot" to preferredSlot,
+                    "preferredSlot" to safeSlot,
                     "dailyMcqGoal" to safeGoal,
                     "onboardingDone" to onboardingDone,
                     "streakDays" to 1L,
-                    "lastStudyDate" to StudyDateUtils.todayKey(),
+                    "lastStudyDate" to StudyDateUtils.todayKey().take(20),
                     "notificationsEnabled" to notificationsEnabled,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -196,12 +199,12 @@ class StudyRepository(
             } else {
                 val updates = mapOf(
                     "fullName" to safeName,
-                    "email" to email.take(120),
-                    "examType" to examType,
+                    "email" to email.trim().take(120),
+                    "examType" to safeExam,
                     "subjects" to safeSubjects,
-                    "targetExamDate" to targetExamDate.take(40),
+                    "targetExamDate" to targetExamDate.trim().take(40),
                     "dailyStudyHours" to safeHours,
-                    "preferredSlot" to preferredSlot,
+                    "preferredSlot" to safeSlot,
                     "dailyMcqGoal" to safeGoal,
                     "onboardingDone" to onboardingDone,
                     "notificationsEnabled" to notificationsEnabled,
@@ -213,7 +216,8 @@ class StudyRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
+            val op = if (existingProfile == null) OperationType.CREATE else OperationType.UPDATE
+            handleFirestoreError(e, op, path)
             Result.failure(e)
         }
     }
@@ -278,11 +282,13 @@ class StudyRepository(
             val uid = requireUserId()
             val ref = userDoc(uid).collection("chapters").document()
             path = ref.path
+            val safeSourceType = chapter.sourceType.uppercase()
+                .takeIf { it in setOf("PHOTO", "PDF", "NOTES") } ?: "PHOTO"
             val payload = mapOf(
                 "userId" to uid,
-                "subject" to chapter.subject.trim().ifBlank { "Biology" }.take(60),
-                "title" to chapter.title.trim().ifBlank { "Untitled Chapter" }.take(120),
-                "sourceType" to chapter.sourceType.ifBlank { "PHOTO" },
+                "subject" to chapter.subject.trim().take(60).ifBlank { "Biology" },
+                "title" to chapter.title.trim().take(120).ifBlank { "Untitled Chapter" },
+                "sourceType" to safeSourceType,
                 "pageCount" to chapter.pageCount.coerceIn(0L, 100L),
                 "extractedText" to chapter.extractedText.take(30000),
                 "clarityWarning" to chapter.clarityWarning.take(500),
@@ -375,63 +381,81 @@ class StudyRepository(
 
     suspend fun saveSchedule(schedule: StudySchedule): Result<StudySchedule> {
         var path = "users/${auth.currentUser?.uid ?: "unauthenticated"}/schedules"
+        val isNew = schedule.id.isBlank()
         return try {
             val uid = requireUserId()
-            val isNew = schedule.id.isBlank()
             val ref = if (isNew) {
                 userDoc(uid).collection("schedules").document()
             } else {
                 userDoc(uid).collection("schedules").document(schedule.id)
             }
             path = ref.path
-            val reqCode = if (schedule.alarmRequestCode > 0L) {
+            val reqCode = if (schedule.alarmRequestCode in 1L..2_000_000_000L) {
                 schedule.alarmRequestCode
             } else {
-                (Math.abs(ref.id.hashCode()) % 1_000_000 + 1000).toLong()
+                ((ref.id.hashCode().toLong() and 0x7FFFFFFFL) % 1_000_000L + 1000L)
             }
+            val safeSubject = schedule.subject.trim().take(60).ifBlank { "Biology" }
+            val safeChapter = schedule.chapterTitle.trim().take(120).ifBlank { "Study Session" }
+            val safeRepeat = RepeatMode.fromRaw(schedule.repeatMode).name
+            val safeStatus = schedule.status.uppercase()
+                .takeIf { it in setOf("UPCOMING", "COMPLETED", "MISSED", "SKIPPED") } ?: "UPCOMING"
+            val safeDate = schedule.scheduledDate.trim().ifBlank { StudyDateUtils.todayKey() }.take(20)
 
             if (isNew) {
                 val payload = mapOf(
                     "userId" to uid,
-                    "subject" to schedule.subject.trim().ifBlank { "Biology" }.take(60),
-                    "chapterTitle" to schedule.chapterTitle.trim().ifBlank { "Study Session" }.take(120),
+                    "subject" to safeSubject,
+                    "chapterTitle" to safeChapter,
                     "dayOfWeek" to schedule.dayOfWeek.coerceIn(0L, 7L),
-                    "scheduledDate" to schedule.scheduledDate.ifBlank { StudyDateUtils.todayKey() }.take(20),
+                    "scheduledDate" to safeDate,
                     "hour" to schedule.hour.coerceIn(0L, 23L),
                     "minute" to schedule.minute.coerceIn(0L, 59L),
                     "durationMinutes" to schedule.durationMinutes.coerceIn(5L, 360L),
                     "breakMinutes" to schedule.breakMinutes.coerceIn(0L, 60L),
-                    "repeatMode" to schedule.repeatMode.ifBlank { "DAILY" },
+                    "repeatMode" to safeRepeat,
                     "alarmEnabled" to schedule.alarmEnabled,
                     "alarmRequestCode" to reqCode,
-                    "status" to schedule.status.ifBlank { "UPCOMING" },
+                    "status" to safeStatus,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 ref.set(payload).await()
             } else {
                 val updates = mapOf(
-                    "subject" to schedule.subject.trim().ifBlank { "Biology" }.take(60),
-                    "chapterTitle" to schedule.chapterTitle.trim().ifBlank { "Study Session" }.take(120),
+                    "subject" to safeSubject,
+                    "chapterTitle" to safeChapter,
                     "dayOfWeek" to schedule.dayOfWeek.coerceIn(0L, 7L),
-                    "scheduledDate" to schedule.scheduledDate.take(20),
+                    "scheduledDate" to safeDate,
                     "hour" to schedule.hour.coerceIn(0L, 23L),
                     "minute" to schedule.minute.coerceIn(0L, 59L),
                     "durationMinutes" to schedule.durationMinutes.coerceIn(5L, 360L),
                     "breakMinutes" to schedule.breakMinutes.coerceIn(0L, 60L),
-                    "repeatMode" to schedule.repeatMode.ifBlank { "DAILY" },
+                    "repeatMode" to safeRepeat,
                     "alarmEnabled" to schedule.alarmEnabled,
                     "alarmRequestCode" to reqCode,
-                    "status" to schedule.status.ifBlank { "UPCOMING" },
+                    "status" to safeStatus,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 ref.update(updates).await()
             }
-            Result.success(schedule.copy(id = ref.id, userId = uid, alarmRequestCode = reqCode))
+            Result.success(
+                schedule.copy(
+                    id = ref.id,
+                    userId = uid,
+                    subject = safeSubject,
+                    chapterTitle = safeChapter,
+                    repeatMode = safeRepeat,
+                    status = safeStatus,
+                    scheduledDate = safeDate,
+                    alarmRequestCode = reqCode
+                )
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, path)
+            val op = if (isNew) OperationType.CREATE else OperationType.UPDATE
+            handleFirestoreError(e, op, path)
             Result.failure(e)
         }
     }
@@ -442,9 +466,11 @@ class StudyRepository(
             val uid = requireUserId()
             val ref = userDoc(uid).collection("schedules").document(scheduleId)
             path = ref.path
+            val safeStatus = status.uppercase()
+                .takeIf { it in setOf("UPCOMING", "COMPLETED", "MISSED", "SKIPPED") } ?: "UPCOMING"
             ref.update(
                 mapOf(
-                    "status" to status,
+                    "status" to safeStatus,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -513,17 +539,21 @@ class StudyRepository(
             val uid = requireUserId()
             val ref = userDoc(uid).collection("mistakes").document()
             path = ref.path
+            val safeOptions = mistake.options.map { it.trim() }.filter { it.isNotBlank() }.take(6)
+                .let { if (it.size >= 2) it else listOf("Option A", "Option B") }
+            val safeDifficulty = mistake.difficulty.uppercase()
+                .takeIf { it in setOf("EASY", "MEDIUM", "DIFFICULT") } ?: "MEDIUM"
             val payload = mapOf(
                 "userId" to uid,
-                "subject" to mistake.subject.trim().ifBlank { "Biology" }.take(60),
-                "chapterTitle" to mistake.chapterTitle.trim().ifBlank { "General" }.take(120),
+                "subject" to mistake.subject.trim().take(60).ifBlank { "Biology" },
+                "chapterTitle" to mistake.chapterTitle.trim().take(120).ifBlank { "General" },
                 "topic" to mistake.topic.trim().take(100),
-                "question" to mistake.question.trim().take(1000),
-                "options" to mistake.options.take(6).ifEmpty { listOf("A", "B") },
-                "correctIndex" to mistake.correctIndex.coerceIn(0L, 5L),
-                "selectedIndex" to mistake.selectedIndex.coerceIn(0L, 5L),
+                "question" to mistake.question.trim().take(1000).ifBlank { "Practice Question" },
+                "options" to safeOptions,
+                "correctIndex" to mistake.correctIndex.coerceIn(0L, (safeOptions.lastIndex).toLong()),
+                "selectedIndex" to mistake.selectedIndex.coerceIn(0L, (safeOptions.lastIndex).toLong()),
                 "explanation" to mistake.explanation.take(2000),
-                "difficulty" to mistake.difficulty.ifBlank { "MEDIUM" },
+                "difficulty" to safeDifficulty,
                 "mastered" to false,
                 "reviewCount" to 0L,
                 "nextRevisionDate" to StudyDateUtils.dateKeyOffset(1),
@@ -589,11 +619,13 @@ class StudyRepository(
             val uid = requireUserId()
             val ref = userDoc(uid).collection("mock_tests").document()
             path = ref.path
+            val safeMode = record.mode.uppercase()
+                .takeIf { it in setOf("CHAPTER", "SUBJECT", "RANDOM", "TIMED_MOCK") } ?: "CHAPTER"
             val payload = mapOf(
                 "userId" to uid,
-                "title" to record.title.trim().ifBlank { "MCQ Practice" }.take(120),
-                "subject" to record.subject.trim().ifBlank { "All Subjects" }.take(60),
-                "mode" to record.mode.ifBlank { "CHAPTER" },
+                "title" to record.title.trim().take(120).ifBlank { "MCQ Practice" },
+                "subject" to record.subject.trim().take(60).ifBlank { "All Subjects" },
+                "mode" to safeMode,
                 "totalQuestions" to record.totalQuestions.coerceIn(1L, 500L),
                 "correctCount" to record.correctCount.coerceIn(0L, 500L),
                 "wrongCount" to record.wrongCount.coerceIn(0L, 500L),
@@ -620,14 +652,16 @@ class StudyRepository(
             val uid = requireUserId()
             val ref = userDoc(uid).collection("pdf_exports").document()
             path = ref.path
+            val safePackageMode = record.packageMode.uppercase()
+                .takeIf { it in setOf("MCQS_ONLY", "QA_ONLY", "MCQS_AND_QA", "COMPLETE") } ?: "COMPLETE"
             val payload = mapOf(
                 "userId" to uid,
-                "title" to record.title.trim().ifBlank { "Study Package PDF" }.take(150),
-                "subject" to record.subject.trim().ifBlank { "Biology" }.take(60),
-                "chapterTitle" to record.chapterTitle.trim().ifBlank { "Chapter" }.take(120),
-                "packageMode" to record.packageMode.ifBlank { "COMPLETE" },
-                "fileName" to record.fileName.trim().ifBlank { "study_package.pdf" }.take(150),
-                "localFilePath" to record.localFilePath.take(400),
+                "title" to record.title.trim().take(150).ifBlank { "Study Package PDF" },
+                "subject" to record.subject.trim().take(60).ifBlank { "Biology" },
+                "chapterTitle" to record.chapterTitle.trim().take(120).ifBlank { "Chapter" },
+                "packageMode" to safePackageMode,
+                "fileName" to record.fileName.trim().take(150).ifBlank { "study_package.pdf" },
+                "localFilePath" to record.localFilePath.trim().take(400).ifBlank { "study_package.pdf" },
                 "pageCount" to record.pageCount.coerceIn(1L, 500L),
                 "createdAt" to FieldValue.serverTimestamp()
             )

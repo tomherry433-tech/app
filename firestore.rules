@@ -29,7 +29,7 @@ service cloud.firestore {
     }
 
     function isValidTimestamp(ts) {
-      return ts is timestamp && ts <= request.time;
+      return ts is timestamp && ts <= request.time + duration.value(5, 's');
     }
 
     // --- ENTITY VALIDATION BLUEPRINTS ---

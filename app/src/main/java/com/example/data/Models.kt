@@ -257,16 +257,12 @@ data class TutorMessage(
 )
 
 object StudyDateUtils {
-    private val keyFormatter = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    private val displayFormatter = SimpleDateFormat("dd MMM yyyy", Locale.US)
-    private val timeFormatter = SimpleDateFormat("hh:mm a", Locale.US)
-
-    fun todayKey(): String = keyFormatter.format(Date())
+    fun todayKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     fun dateKeyOffset(daysFromToday: Int): String {
         val cal = Calendar.getInstance()
         cal.add(Calendar.DAY_OF_YEAR, daysFromToday)
-        return keyFormatter.format(cal.time)
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
     }
 
     fun spacedRepetitionIntervalDays(stage: Int): Int = when (stage) {
@@ -282,10 +278,11 @@ object StudyDateUtils {
             set(Calendar.HOUR_OF_DAY, hour.coerceIn(0, 23))
             set(Calendar.MINUTE, minute.coerceIn(0, 59))
         }
-        return timeFormatter.format(cal.time)
+        return SimpleDateFormat("hh:mm a", Locale.US).format(cal.time)
     }
 
-    fun formatDisplayDate(date: Date = Date()): String = displayFormatter.format(date)
+    fun formatDisplayDate(date: Date = Date()): String =
+        SimpleDateFormat("dd MMM yyyy", Locale.US).format(date)
 
     fun currentDayOfWeekMon1Sun7(): Int {
         val dow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
@@ -293,10 +290,11 @@ object StudyDateUtils {
     }
 
     fun last7DateKeys(): List<Pair<String, String>> {
+        val keyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val dayFmt = SimpleDateFormat("EEE", Locale.US)
         return (-6..0).map { offset ->
             val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, offset) }
-            keyFormatter.format(cal.time) to dayFmt.format(cal.time)
+            keyFmt.format(cal.time) to dayFmt.format(cal.time)
         }
     }
 }
